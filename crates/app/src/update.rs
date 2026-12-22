@@ -1707,11 +1707,8 @@ pub(crate) const fn on_channel_change(state: &UpdateState, can_check: bool) -> O
 /// The channel was changed in Settings. Without this the page kept showing the old channel's
 /// answer ("up to date") until the next check, so switching seemed to do nothing.
 pub(crate) fn channel_changed(channel: Channel, cx: &mut App) {
-    let auto = crate::settings::SettingsStore::global(cx)
-        .read(cx)
-        .settings
-        .update_auto;
-    let can_check = auto && !build_info::RELEASES_REPO.is_empty() && package_manager().is_none();
+    // Fork change: the check runs with automatic updates off too (see `auto_check`).
+    let can_check = !build_info::RELEASES_REPO.is_empty() && package_manager().is_none();
     // A background download the new channel doesn't offer is dropped; one it does stays.
     if crate::update_quiet::channel_changed(channel, cx) {
         if can_check {
@@ -1760,16 +1757,17 @@ pub(crate) fn ahead_of_stable(channel: Channel, current: &str) -> Option<String>
 /// many people share one address the API limit falls back to the releases feed (`check`).
 const CHECK_EVERY_SECS: u64 = 50 * 60;
 
-/// Automatic check after startup and on the hourly timer: when enabled and at least
-/// [`CHECK_EVERY_SECS`] since the last check.
+/// Automatic check after startup and on the hourly timer: at least [`CHECK_EVERY_SECS`] since the
+/// last check. Fork change: it checks whether or not automatic updates are on. With them off, a
+/// found version is only offered by the notice (`update_quiet::found`); nothing downloads by
+/// itself.
 pub(crate) fn auto_check(cx: &mut App) {
     landed_while_resident(cx);
     let settings = crate::settings::SettingsStore::global(cx)
         .read(cx)
         .settings
         .clone();
-    if !settings.update_auto || build_info::RELEASES_REPO.is_empty() || package_manager().is_some()
-    {
+    if build_info::RELEASES_REPO.is_empty() || package_manager().is_some() {
         return;
     }
     if check_due(settings.update_checked, unix_now()) {
